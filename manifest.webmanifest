@@ -1,0 +1,15 @@
+{
+  "name": "Chi non ricambia",
+  "short_name": "Non ricambia",
+  "description": "Scopri chi segui su Instagram ma non ti segue. I dati restano sul tuo telefono.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FBFBF8",
+  "theme_color": "#1E2BC8",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

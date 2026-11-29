@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chi non ricambia</title>
+  <meta name="description" content="Scopri chi segui su Instagram ma non ti segue. Senza password: i dati restano sul tuo telefono.">
+  <meta name="theme-color" content="#1E2BC8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="topbar">
+        <span class="mark" aria-hidden="true">⇄</span>
+        <div class="lang" role="group" aria-label="Lingua / Language">
+          <button type="button" data-lang="it">IT</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
+      </div>
+      <h1 data-i18n="title"></h1>
+      <p class="tagline" data-i18n="tagline"></p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="intro">
+      <h2 data-i18n="guideTitle"></h2>
+      <ol class="steps">
+        <li data-i18n="step1"></li>
+        <li data-i18n="step2"></li>
+        <li data-i18n="step3"></li>
+        <li data-i18n="step4"></li>
+        <li data-i18n="step5"></li>
+        <li data-i18n="step6"></li>
+      </ol>
+
+      <h2 data-i18n="uploadTitle"></h2>
+      <label class="drop" for="file">
+        <input id="file" type="file" accept=".zip,.json,application/zip,application/json" multiple>
+        <span class="drop-btn" data-i18n="uploadBtn"></span>
+        <span class="drop-hint" data-i18n="uploadHint"></span>
+      </label>
+      <p class="privacy" data-i18n="privacy"></p>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="results" hidden>
+      <dl class="stats">
+        <div><dt data-i18n="statFollowing"></dt><dd id="nFollowing">0</dd></div>
+        <div><dt data-i18n="statFollowers"></dt><dd id="nFollowers">0</dd></div>
+        <div class="hot"><dt data-i18n="statNot"></dt><dd id="nNot">0</dd></div>
+      </dl>
+      <p class="howto" data-i18n="howTo"></p>
+      <div class="tools">
+        <input id="search" type="search" autocomplete="off" data-i18n-ph="search">
+        <label class="check"><input id="hideDone" type="checkbox"> <span data-i18n="hideDone"></span></label>
+      </div>
+      <p class="progress" id="progress" aria-live="polite"></p>
+      <ul id="list" class="list"></ul>
+      <p id="emptyMsg" class="empty" hidden></p>
+      <p class="snapshot" data-i18n="snapshot"></p>
+      <div class="actions">
+        <button type="button" id="newFile" class="ghost" data-i18n="newFile"></button>
+        <button type="button" id="resetDone" class="ghost" data-i18n="resetDone"></button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot"><p data-i18n="footer"></p></footer>
+
+  <script src="vendor/jszip.min.js"></script>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
