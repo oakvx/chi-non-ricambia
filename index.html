@@ -3,8 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Chi non ricambia</title>
-  <meta name="description" content="Scopri chi segui su Instagram ma non ti segue. Senza password: i dati restano sul tuo telefono.">
+  <title>Chi non ricambia – Scopri chi non ti segue su Instagram</title>
+  <meta name="description" content="Scopri chi non ti segue su Instagram e smetti di seguirli. Gratis, senza password e senza login: il file viene letto solo sul tuo telefono.">
+  <link rel="canonical" href="https://oakvx.github.io/chi-non-ricambia/">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Chi non ricambia">
+  <meta property="og:locale" content="it_IT">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:url" content="https://oakvx.github.io/chi-non-ricambia/">
+  <meta property="og:title" content="Chi non ricambia – Scopri chi non ti segue su Instagram">
+  <meta property="og:description" content="Gratis, senza password e senza login. I tuoi dati restano sul telefono.">
+  <meta property="og:image" content="https://oakvx.github.io/chi-non-ricambia/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Chi non ricambia: scopri chi non ti segue su Instagram">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Chi non ricambia – Scopri chi non ti segue su Instagram">
+  <meta name="twitter:description" content="Gratis, senza password e senza login. I tuoi dati restano sul telefono.">
+  <meta name="twitter:image" content="https://oakvx.github.io/chi-non-ricambia/og-image.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Chi non ricambia","url":"https://oakvx.github.io/chi-non-ricambia/","description":"Scopri chi segui su Instagram ma non ti segue. Senza password, senza login: i tuoi dati non lasciano il telefono.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any (browser)","inLanguage":["it","en"],"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Come vedo chi non mi segue su Instagram?","acceptedAnswer":{"@type":"Answer","text":"Scarica i tuoi dati da Instagram in formato JSON (solo “Follower e persone/Pagine seguite”) e carica il file .zip qui: in pochi secondi vedi la lista di chi segui ma non ti segue."}},{"@type":"Question","name":"Serve la password di Instagram?","acceptedAnswer":{"@type":"Answer","text":"No. Non devi fare login né dare la password: l’app legge solo il file che scarichi tu da Instagram."}},{"@type":"Question","name":"I miei dati vengono caricati da qualche parte?","acceptedAnswer":{"@type":"Answer","text":"No. Il file viene letto direttamente nel browser del tuo telefono o computer e non viene inviato a nessun server."}},{"@type":"Question","name":"Perché non toglie il follow in automatico?","acceptedAnswer":{"@type":"Answer","text":"Le app che smettono di seguire in automatico violano le regole di Instagram e possono far bloccare l’account. Qui apri il profilo e togli il follow tu, in sicurezza."}},{"@type":"Question","name":"È gratis?","acceptedAnswer":{"@type":"Answer","text":"Sì, è gratis e non serve registrarsi."}}]}]}</script>
   <meta name="theme-color" content="#1E2BC8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'">
   <link rel="manifest" href="manifest.webmanifest">
@@ -23,56 +41,65 @@
           <button type="button" data-lang="en">EN</button>
         </div>
       </div>
-      <h1 data-i18n="title"></h1>
-      <p class="tagline" data-i18n="tagline"></p>
+      <h1 data-i18n="title">Chi non ricambia</h1>
+      <p class="tagline" data-i18n="tagline">Scopri chi segui su Instagram ma non ti segue. Senza password, senza login: i tuoi dati non lasciano il telefono.</p>
     </div>
   </header>
 
   <main class="wrap">
     <section id="intro">
-      <h2 data-i18n="guideTitle"></h2>
+      <h2 data-i18n="guideTitle">Come ottenere il file da Instagram</h2>
       <ol class="steps">
-        <li data-i18n="step1"></li>
-        <li data-i18n="step2"></li>
-        <li data-i18n="step3"></li>
-        <li data-i18n="step4"></li>
-        <li data-i18n="step5"></li>
-        <li data-i18n="step6"></li>
+        <li data-i18n="step1">Apri Instagram → profilo → menu ☰ → Centro gestione account.</li>
+        <li data-i18n="step2">Le tue informazioni e autorizzazioni → Esporta le tue informazioni → Crea esportazione.</li>
+        <li data-i18n="step3">Scegli l’account e “Esporta sul dispositivo”.</li>
+        <li data-i18n="step4">Personalizza informazioni: seleziona solo “Follower e persone/Pagine seguite”.</li>
+        <li data-i18n="step5">Intervallo: “Sempre”. Formato: JSON (importante!). Avvia l’esportazione.</li>
+        <li data-i18n="step6">Quando ricevi la notifica/email (di solito pochi minuti), scarica il file .zip e caricalo qui sotto.</li>
       </ol>
 
-      <h2 data-i18n="uploadTitle"></h2>
+      <h2 data-i18n="uploadTitle">Carica il file</h2>
       <label class="drop" for="file">
         <input id="file" type="file" accept=".zip,.json,application/zip,application/json" multiple>
-        <span class="drop-btn" data-i18n="uploadBtn"></span>
-        <span class="drop-hint" data-i18n="uploadHint"></span>
+        <span class="drop-btn" data-i18n="uploadBtn">Scegli il file .zip</span>
+        <span class="drop-hint" data-i18n="uploadHint">Puoi anche selezionare insieme following.json e followers_1.json.</span>
       </label>
-      <p class="privacy" data-i18n="privacy"></p>
+      <p class="privacy" data-i18n="privacy">Il file viene letto solo sul tuo dispositivo. Nessun dato viene inviato a server.</p>
       <p id="status" class="status" role="status" aria-live="polite"></p>
     </section>
 
     <section id="results" hidden>
       <dl class="stats">
-        <div><dt data-i18n="statFollowing"></dt><dd id="nFollowing">0</dd></div>
-        <div><dt data-i18n="statFollowers"></dt><dd id="nFollowers">0</dd></div>
-        <div class="hot"><dt data-i18n="statNot"></dt><dd id="nNot">0</dd></div>
+        <div><dt data-i18n="statFollowing">Segui</dt><dd id="nFollowing">0</dd></div>
+        <div><dt data-i18n="statFollowers">Follower</dt><dd id="nFollowers">0</dd></div>
+        <div class="hot"><dt data-i18n="statNot">Non ricambiano</dt><dd id="nNot">0</dd></div>
       </dl>
-      <p class="howto" data-i18n="howTo"></p>
+      <p class="howto" data-i18n="howTo">Tocca “Apri profilo”, togli il follow su Instagram, poi torna qui e segna “Fatto”.</p>
       <div class="tools">
         <input id="search" type="search" autocomplete="off" data-i18n-ph="search">
-        <label class="check"><input id="hideDone" type="checkbox"> <span data-i18n="hideDone"></span></label>
+        <label class="check"><input id="hideDone" type="checkbox"> <span data-i18n="hideDone">Nascondi già fatti</span></label>
       </div>
       <p class="progress" id="progress" aria-live="polite"></p>
       <ul id="list" class="list"></ul>
       <p id="emptyMsg" class="empty" hidden></p>
-      <p class="snapshot" data-i18n="snapshot"></p>
+      <p class="snapshot" data-i18n="snapshot">La lista è aggiornata al momento in cui hai scaricato i dati.</p>
       <div class="actions">
-        <button type="button" id="newFile" class="ghost" data-i18n="newFile"></button>
-        <button type="button" id="resetDone" class="ghost" data-i18n="resetDone"></button>
+        <button type="button" id="newFile" class="ghost" data-i18n="newFile">Carica un altro file</button>
+        <button type="button" id="resetDone" class="ghost" data-i18n="resetDone">Azzera i “Fatto”</button>
       </div>
     </section>
   </main>
 
-  <footer class="wrap foot"><p data-i18n="footer"></p></footer>
+  <section class="wrap faq" aria-labelledby="faqTitle">
+    <h2 id="faqTitle" data-i18n="faqTitle">Domande frequenti</h2>
+    <details><summary data-i18n="faqQ1">Come vedo chi non mi segue su Instagram?</summary><p data-i18n="faqA1">Scarica i tuoi dati da Instagram in formato JSON (solo “Follower e persone/Pagine seguite”) e carica il file .zip qui: in pochi secondi vedi la lista di chi segui ma non ti segue.</p></details>
+    <details><summary data-i18n="faqQ2">Serve la password di Instagram?</summary><p data-i18n="faqA2">No. Non devi fare login né dare la password: l’app legge solo il file che scarichi tu da Instagram.</p></details>
+    <details><summary data-i18n="faqQ3">I miei dati vengono caricati da qualche parte?</summary><p data-i18n="faqA3">No. Il file viene letto direttamente nel browser del tuo telefono o computer e non viene inviato a nessun server.</p></details>
+    <details><summary data-i18n="faqQ4">Perché non toglie il follow in automatico?</summary><p data-i18n="faqA4">Le app che smettono di seguire in automatico violano le regole di Instagram e possono far bloccare l’account. Qui apri il profilo e togli il follow tu, in sicurezza.</p></details>
+    <details><summary data-i18n="faqQ5">È gratis?</summary><p data-i18n="faqA5">Sì, è gratis e non serve registrarsi.</p></details>
+  </section>
+
+  <footer class="wrap foot"><p data-i18n="footer">Progetto indipendente, non affiliato a Instagram o Meta.</p></footer>
 
   <script src="vendor/jszip.min.js"></script>
   <script type="module" src="src/app.js"></script>

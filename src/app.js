@@ -14,7 +14,7 @@ const RELEVANT = /(^|\/)(following|followers(_\d+)?)\.(json|html)$/i;
 
 function applyLang() {
   document.documentElement.lang = lang;
-  document.title = t(lang, 'title');
+  document.title = t(lang, 'pageTitle');
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(lang, el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-ph]').forEach((el) => {
     el.placeholder = t(lang, el.dataset.i18nPh);

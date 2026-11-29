@@ -155,3 +155,9 @@ h2 { font-size: 1.3rem; line-height: 1.2; font-weight: 700; letter-spacing: -.01
 @media (prefers-reduced-motion: reduce) {
   .name span { transition: none; }
 }
+
+/* FAQ */
+.faq { padding-top: 1rem; padding-bottom: 1.5rem; }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; padding: .8rem 0; font-weight: 600; }
+.faq details p { margin: 0 0 .9rem; color: var(--muted); }

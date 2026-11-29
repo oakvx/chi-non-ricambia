@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "e2e": "node tests/e2e/run.cjs .e2e-output",
-    "start": "npx --yes serve -l 8080 ."
+    "start": "npx --yes serve -l 8080 .",
+    "build:static": "node scripts/build-static.mjs"
   }
 }
