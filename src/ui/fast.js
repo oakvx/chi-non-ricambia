@@ -18,7 +18,7 @@ export function createFastView(root, ctx) {
     if (st.paused) {
       card = `<div class="card pause"><p>${esc(t('fastPause', { n: st.session }))}</p><button type="button" class="big primary act-resume">${esc(t('fastPauseOk'))}</button></div>`;
     } else if (!q.length) {
-      card = `<div class="card"><p class="ask">${esc(t('fastDone'))}</p></div>`;
+      card = `<div class="card"><p class="ask">${esc(t('fastDone'))}</p>${st.skipped.size ? `<button type="button" class="big act-unskip">${esc(t('fastSkipped', { n: st.skipped.size }))}</button>` : ''}</div>`;
     } else {
       const e = q[0];
       const since = e.ts ? `<span class="sub">${esc(t('since', { date: fmtDate(ctx.lang, e.ts) }))}</span>` : '';
@@ -64,6 +64,7 @@ export function createFastView(root, ctx) {
       return;
     }
     if (ev.target.closest('.act-resume')) { st.paused = false; render(); return; }
+    if (ev.target.closest('.act-unskip')) { st.skipped.clear(); render(); return; }
     if (!u) return;
     if (ev.target.closest('.act-yes')) {
       ctx.done.add(u);
@@ -85,5 +86,5 @@ export function createFastView(root, ctx) {
     }
   });
 
-  return { render };
+  return { render, reset() { st.skipped.clear(); st.awaiting = false; st.paused = false; st.session = 0; } };
 }

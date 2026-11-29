@@ -69,6 +69,24 @@ export function createStore(kv) {
     return new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   };
 
+  const touchAccount = (id, at) => {
+    const accts = getAccounts().filter((a) => a.id !== id);
+    accts.push({ id, lastAt: at });
+    write(kv, P + 'accounts', accts);
+  };
+  // Drop the single oldest snapshot among other accounts (never their last one). Returns what was removed, or null.
+  const dropOldestElsewhere = (id) => {
+    let best = null;
+    for (const a of getAccounts()) {
+      if (a.id === id) continue;
+      const xs = rawSnaps(a.id);
+      if (xs.length > 1 && (!best || xs[0].at < best.xs[0].at)) best = { id: a.id, xs };
+    }
+    if (!best) return null;
+    const removed = best.xs.shift();
+    return write(kv, snapKey(best.id), best.xs) ? { id: best.id, removed } : null;
+  };
+
   const api = {
     accounts() {
       return getAccounts().sort((a, b) => b.lastAt - a.lastAt);
@@ -84,16 +102,42 @@ export function createStore(kv) {
       const all = rawSnaps(id);
       const last = all.length ? decode(all[all.length - 1]) : null;
       if (last && sig(last) === sig(snap)) {
-        return { prev: all.length > 1 ? decode(all[all.length - 2]) : null, duplicate: true, saved: true };
+        // Same people: refresh date and optional lists, but don't create a new snapshot.
+        all[all.length - 1] = encode(snap);
+        const saved = write(kv, snapKey(id), all);
+        if (saved) touchAccount(id, snap.at);
+        return { prev: all.length > 1 ? decode(all[all.length - 2]) : null, duplicate: true, saved };
       }
       all.push(encode(snap));
       while (all.length > MAX_SNAPSHOTS) all.shift();
       let saved = write(kv, snapKey(id), all);
+      // Free space: first this account's oldest snapshots, then other accounts' oldest ones.
       while (!saved && all.length > 1) { all.shift(); saved = write(kv, snapKey(id), all); }
-      const accts = getAccounts().filter((a) => a.id !== id);
-      accts.push({ id, lastAt: snap.at });
-      write(kv, P + 'accounts', accts);
+      const dropped = [];
+      while (!saved) {
+        const d = dropOldestElsewhere(id);
+        if (!d) break;
+        dropped.push(d);
+        saved = write(kv, snapKey(id), all);
+      }
+      // Nothing gained: put back what we removed from other accounts.
+      if (!saved) for (const d of dropped.reverse()) write(kv, snapKey(d.id), [d.removed, ...rawSnaps(d.id)]);
+      if (saved) touchAccount(id, snap.at);
       return { prev: last, duplicate: false, saved };
+    },
+    renameAccount(from, to) {
+      if (from === to || rawSnaps(to).length || !rawSnaps(from).length) return false;
+      const moves = [[snapKey(from), snapKey(to)], [`${P}keep.${from}`, `${P}keep.${to}`], [`${P}done.${from}`, `${P}done.${to}`]];
+      for (const [a, b] of moves) {
+        const v = kv.getItem(a);
+        if (v == null) continue;
+        try { kv.setItem(b, v); } catch { return false; }
+      }
+      for (const [a] of moves) { try { kv.removeItem(a); } catch { /* ignore */ } }
+      const accts = getAccounts().map((x) => (x.id === from ? { ...x, id: to } : x));
+      write(kv, P + 'accounts', accts);
+      if (read(kv, P + 'last', null) === from) write(kv, P + 'last', to);
+      return true;
     },
     getKeep: (id) => setFor('keep', id),
     setKeep: (id, set) => write(kv, `${P}keep.${id}`, [...set]),
@@ -102,8 +146,8 @@ export function createStore(kv) {
       const legacy = read(kv, P + 'done', null);
       if (Array.isArray(legacy)) {
         legacy.forEach((u) => typeof u === 'string' && s.add(u));
-        write(kv, `${P}done.${id}`, [...s]);
-        try { kv.removeItem(P + 'done'); } catch { /* ignore */ }
+        // Only drop the old key once the new one is safely written.
+        if (write(kv, `${P}done.${id}`, [...s])) { try { kv.removeItem(P + 'done'); } catch { /* ignore */ } }
       }
       return s;
     },

@@ -112,3 +112,71 @@ test('settings have defaults and persist', () => {
   saveSettings(kv, { remember: false, theme: 'dark', lang: 'en' });
   assert.deepEqual(loadSettings(kv), { remember: false, theme: 'dark', lang: 'en' });
 });
+
+test('a new account can save when other accounts fill storage (their oldest snapshots are dropped)', () => {
+  const kv = memoryKV(700);
+  const s = createStore(kv);
+  const big = (i, p) => snap(i, Array.from({ length: 8 }, (_, k) => `${p}${i}_${k}`), []);
+  for (let i = 1; i <= 4; i++) s.addSnapshot('a', big(i, 'a'));
+  const r = s.addSnapshot('b', big(10, 'b'));
+  assert.equal(r.saved, true);
+  assert.equal(s.latest('b').at, 10);
+  assert.ok(s.latest('a'), 'account a keeps at least its newest snapshot');
+});
+
+test('when nothing can be saved, the account is not registered and old data is not shown as new', () => {
+  const s = createStore(memoryKV(50));
+  const r = s.addSnapshot('b', snap(1, ['averyveryverylongusername1', 'averyveryverylongusername2'], []));
+  assert.equal(r.saved, false);
+  assert.deepEqual(s.accounts(), []);
+});
+
+test('duplicate import refreshes the snapshot date and optional lists', () => {
+  const s = createStore(memoryKV());
+  s.addSnapshot('m', snap(1, ['a'], ['x']));
+  const r = s.addSnapshot('m', snap(5, ['a'], ['x'], { pending: [E('p')], has: { pending: true, received: false, unfollowed: false } }));
+  assert.equal(r.duplicate, true);
+  assert.equal(s.latest('m').at, 5);
+  assert.deepEqual(s.latest('m').pending, [E('p')]);
+  assert.equal(s.snapshots('m').length, 1);
+});
+
+test('v1 done marks are kept when the migration write fails', () => {
+  const kv = memoryKV(20); // legacy value (15 chars) fits, a second copy does not
+  kv.setItem('ignf.done', JSON.stringify(['old1', 'old2']));
+  const s = createStore(kv);
+  assert.deepEqual([...s.getDone('mario')].sort(), ['old1', 'old2']);
+  assert.notEqual(kv.getItem('ignf.done'), null);
+});
+
+test('renameAccount moves snapshots, keep and done to the new id', () => {
+  const s = createStore(memoryKV());
+  s.addSnapshot('me', snap(1, ['a'], []));
+  s.setKeep('me', new Set(['k']));
+  s.setDone('me', new Set(['d']));
+  assert.equal(s.renameAccount('me', 'mario'), true);
+  assert.equal(s.latest('me'), null);
+  assert.equal(s.latest('mario').at, 1);
+  assert.deepEqual([...s.getKeep('mario')], ['k']);
+  assert.deepEqual([...s.getDone('mario')], ['d']);
+  assert.deepEqual(s.accounts().map((a) => a.id), ['mario']);
+});
+
+test('renameAccount refuses when the target already exists', () => {
+  const s = createStore(memoryKV());
+  s.addSnapshot('me', snap(1, ['a'], []));
+  s.addSnapshot('mario', snap(2, ['b'], []));
+  assert.equal(s.renameAccount('me', 'mario'), false);
+});
+
+test('a failed save does not destroy other accounts snapshots', () => {
+  const kv = memoryKV(700);
+  const s = createStore(kv);
+  const big = (i, p, n = 8) => snap(i, Array.from({ length: n }, (_, k) => `${p}${i}_${k}`), []);
+  s.addSnapshot('a', big(1, 'a'));
+  s.addSnapshot('a', big(2, 'a'));
+  const before = s.snapshots('a').length;
+  const r = s.addSnapshot('b', big(3, 'b', 200));
+  assert.equal(r.saved, false);
+  assert.equal(s.snapshots('a').length, before);
+});

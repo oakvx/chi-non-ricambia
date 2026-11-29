@@ -47,6 +47,22 @@ export function createListsView(root, ctx) {
     return `<p class="progress">${esc(ctx.t('doneCount', { n, total }))}</p><div class="bar"><i data-w="${Math.round((n / total) * 100)}"></i></div>`;
   }
 
+  function resultsHTML(all) {
+    const t = ctx.t;
+    const xs = visible(all);
+    const shown = xs.slice(0, st.limit);
+    const emptyMsg = all.length === 0 ? (st.tab === 'notBack' ? t('emptyNotBack') : t('empty')) : t('noMatch');
+    return `<ul class="list">${shown.map(rowHTML).join('')}</ul>
+      ${shown.length ? '' : `<p class="empty">${esc(emptyMsg)}</p>`}
+      ${xs.length > shown.length ? `<button type="button" class="btn ghost more">${esc(t('showMore', { n: Math.min(PAGE, xs.length - shown.length) }))}</button>` : ''}`;
+  }
+
+  function renderResults() {
+    const box = root.querySelector('.results');
+    if (!box) return render();
+    box.innerHTML = resultsHTML(data()[st.tab] || []);
+  }
+
   function render() {
     const t = ctx.t;
     const d = data();
@@ -62,9 +78,6 @@ export function createListsView(root, ctx) {
     if (all === null) {
       body = `<p class="note">${esc(t('notIncluded'))}</p>`;
     } else {
-      const xs = visible(all);
-      const shown = xs.slice(0, st.limit);
-      const emptyMsg = all.length === 0 ? (st.tab === 'notBack' ? t('emptyNotBack') : t('empty')) : t('noMatch');
       body = `
         <div class="tools">
           <div class="tools-row main">
@@ -82,13 +95,11 @@ export function createListsView(root, ctx) {
           </div>
           ${progressHTML(d)}
         </div>
-        <ul class="list">${shown.map(rowHTML).join('')}</ul>
-        ${shown.length ? '' : `<p class="empty">${esc(emptyMsg)}</p>`}
-        ${xs.length > shown.length ? `<button type="button" class="btn ghost more">${esc(t('showMore', { n: Math.min(PAGE, xs.length - shown.length) }))}</button>` : ''}`;
+        <div class="results">${resultsHTML(all)}</div>`;
     }
 
     root.innerHTML = `
-      <div class="chips" role="group">${chips}</div>
+      <div class="chips" role="group" aria-label="${esc(t('navLists'))}">${chips}</div>
       <div class="list-head"><h2>${esc(t(TAB_LABEL[st.tab]))}</h2><p>${esc(t(TAB_DESC[st.tab]))}</p></div>
       ${body}`;
     applyBars();
@@ -96,19 +107,6 @@ export function createListsView(root, ctx) {
 
   function applyBars() {
     root.querySelectorAll('.bar i[data-w]').forEach((i) => { i.style.width = i.dataset.w + '%'; });
-  }
-
-  function refreshListOnly() {
-    // Re-render keeping focus in the search box.
-    const search = root.querySelector('.search');
-    const pos = search ? search.selectionStart : null;
-    const focused = document.activeElement === search;
-    render();
-    if (focused) {
-      const s = root.querySelector('.search');
-      s.focus();
-      if (pos != null) s.setSelectionRange(pos, pos);
-    }
   }
 
   function updateProgress() {
@@ -120,7 +118,7 @@ export function createListsView(root, ctx) {
     applyBars();
   }
 
-  const onSearch = debounce(() => { st.limit = PAGE; refreshListOnly(); }, 120);
+  const onSearch = debounce(() => { st.limit = PAGE; renderResults(); }, 120);
 
   root.addEventListener('input', (ev) => {
     if (ev.target.matches('.search')) { st.q = ev.target.value; onSearch(); }
@@ -132,7 +130,7 @@ export function createListsView(root, ctx) {
   root.addEventListener('click', async (ev) => {
     const chip = ev.target.closest('.chip');
     if (chip) { st.tab = chip.dataset.tab; st.q = ''; st.limit = PAGE; render(); return; }
-    if (ev.target.closest('.more')) { st.limit += PAGE; render(); return; }
+    if (ev.target.closest('.more')) { st.limit += PAGE; renderResults(); return; }
     if (ev.target.closest('.act-copy') || ev.target.closest('.act-csv')) {
       const all = data()[st.tab] || [];
       const xs = visible(all);

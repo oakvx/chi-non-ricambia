@@ -90,6 +90,7 @@ export const STRINGS = {
     fastDone: 'Finito! Hai controllato tutti. 🎉',
     fastPause: 'Ne hai fatti {n} di fila. Fai una pausa di qualche minuto: Instagram può bloccare temporaneamente chi smette di seguire troppo in fretta.',
     fastPauseOk: 'Ok, continuo dopo',
+    fastSkipped: 'Rivedi i {n} saltati',
     fastFrom: 'Inizia da',
 
     changesTitle: 'Cosa è cambiato',
@@ -143,6 +144,7 @@ export const STRINGS = {
     errNoFiles: 'Non trovo i file dei follower e dei seguiti in questo archivio. Assicurati di aver incluso “Follower e persone/Pagine seguite” e di caricare il file .zip giusto.',
     errBadJSON: 'Il file sembra danneggiato. Prova a scaricarlo di nuovo.',
     errUnknown: 'Il formato di questo file non è riconosciuto (forse Instagram lo ha cambiato). Per sicurezza non mostro una lista che potrebbe essere sbagliata.',
+    errGeneric: 'Qualcosa è andato storto leggendo il file. Riprova, o rifai l\u2019export da Instagram.',
     errZip: 'Non riesco ad aprire questo file. Carica il file .zip scaricato da Instagram.',
     errTooBig: 'Questo file è molto grande ({mb} MB) e potrebbe bloccare il telefono. Rifai l’export scegliendo solo “Follower e persone/Pagine seguite”.',
   },
@@ -237,6 +239,7 @@ export const STRINGS = {
     fastDone: 'All done! You checked everyone. 🎉',
     fastPause: 'You did {n} in a row. Take a few minutes’ break: Instagram can temporarily block people who unfollow too fast.',
     fastPauseOk: 'Ok, I’ll continue later',
+    fastSkipped: 'Review the {n} skipped',
     fastFrom: 'Start from',
 
     changesTitle: 'What changed',
@@ -290,6 +293,7 @@ export const STRINGS = {
     errNoFiles: 'I can’t find the followers and following files in this archive. Make sure you included “Followers and following” and uploaded the right .zip.',
     errBadJSON: 'The file looks damaged. Try downloading it again.',
     errUnknown: 'This file’s format isn’t recognised (Instagram may have changed it). To be safe, no list is shown since it could be wrong.',
+    errGeneric: 'Something went wrong reading the file. Try again, or export again from Instagram.',
     errZip: 'I can’t open this file. Upload the .zip you downloaded from Instagram.',
     errTooBig: 'This file is very large ({mb} MB) and might freeze your phone. Export again choosing only “Followers and following”.',
   },

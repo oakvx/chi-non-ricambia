@@ -35,6 +35,9 @@ async function makeZip(name, kind) {
     z.file(D + 'followers_2.json', JSON.stringify([e('dario'), e('zeta')]));
     z.file(D + 'pending_follow_requests.json', JSON.stringify({ relationships_follow_requests_sent: [e('privato1')] }));
     z.file(D + 'recently_unfollowed_profiles.json', JSON.stringify({ relationships_unfollowed_users: [e('exfriend')] }));
+  } else if (kind === 'huge') {
+    z.file(D + 'following.json', JSON.stringify({ relationships_following: Array.from({ length: 3000 }, (_, i) => e('persona_lunga_' + i)) }));
+    z.file(D + 'followers_1.json', JSON.stringify([e('persona_lunga_1')]));
   } else if (kind === 'v2') {
     z.file(D + 'following.json', JSON.stringify({ relationships_following: [e('anna', Y(2019)), e('Bruno', Y(2020)), e('carla', Y(2023)), e('dario', Y(2021)), e('nuovo', Y(2026))] }));
     z.file(D + 'followers_1.json', JSON.stringify([e('anna'), e('dario'), e('zeta'), e('fresh')]));
@@ -83,10 +86,11 @@ async function makeZip(name, kind) {
   const names = await page.$$eval('#view-lists .row .name', (els) => els.map((x) => x.textContent.trim()));
   assert.deepEqual(names, ['@<img src=x onerror=alert(1)>', '@bruno', '@carla']);
 
-  // Re-import with account filename (same data → same account "mario.rossi" created now)
+  // Re-import with account filename: the unnamed account is adopted (no split), duplicate → no new snapshot
   await page.click('#refreshBtn');
   await page.setInputFiles('#file', v1);
   await page.waitForSelector('#app:not([hidden])');
+  assert.equal(await page.isVisible('.account'), false, 'still a single account');
 
   // Sort oldest first
   await page.selectOption('#view-lists .sort', 'oldest');
@@ -108,9 +112,11 @@ async function makeZip(name, kind) {
   await shot('v2-2-lists.png');
 
   // Search
-  await page.fill('#view-lists .search', '@bru');
+  await page.click('#view-lists .search');
+  await page.keyboard.type('@bru');
   await page.waitForTimeout(250);
   assert.equal(await count('#view-lists .row'), 1);
+  assert.ok(await page.evaluate(() => document.activeElement?.classList.contains('search')), 'search keeps focus');
   await page.fill('#view-lists .search', '');
   await page.waitForTimeout(250);
 
@@ -137,6 +143,9 @@ async function makeZip(name, kind) {
   // Quick mode
   await page.click('#tabbar [data-view="fast"]');
   assert.match(await page.textContent('#view-fast .fast-meta'), /1 rimasti/);
+  await page.click('#view-fast .act-skip');
+  await page.click('#view-fast .act-unskip');
+  assert.match(await page.textContent('#view-fast .fast-meta'), /1 rimasti/);
   const [popup] = await Promise.all([page.waitForEvent('popup'), page.click('#view-fast .act-open')]);
   await popup.close();
   await page.waitForSelector('#view-fast .act-yes');
@@ -158,7 +167,7 @@ async function makeZip(name, kind) {
 
   // Stats
   await page.click('#tabbar [data-view="stats"]');
-  assert.equal(await page.textContent('#view-stats .hero-tile dd'), '3');
+  assert.equal(await page.textContent('#view-stats .hero-tile dd'), '2', 'kept accounts are not counted');
   assert.ok(await page.$('#view-stats [data-chart="year"] .bar-mark'));
   assert.ok(await page.$('#view-stats [data-chart="hist"] .line-mark'));
   await page.click('#view-stats [data-chart="year"] g.b');
@@ -179,10 +188,43 @@ async function makeZip(name, kind) {
   await page.click('#tabbar [data-view="lists"]');
   await shot('v2-6-dark.png');
 
-  // Remember off → reload shows landing
+  // Loose JSON files from a different person do not land in @mario.rossi
+  const looseF = path.join(out, 'following.json'), looseR = path.join(out, 'followers_1.json');
+  fs.writeFileSync(looseF, JSON.stringify({ relationships_following: [e('q1'), e('q2'), e('q3')] }));
+  fs.writeFileSync(looseR, JSON.stringify([e('q1')]));
+  await page.click('#refreshBtn');
+  await page.setInputFiles('#file', [looseF, looseR]);
+  await page.waitForSelector('#app:not([hidden])');
+  assert.equal(await page.isVisible('.account'), true, 'second account created');
+  assert.equal(await page.$eval('#account', (s) => s.options.length), 2);
+  await page.selectOption('#account', 'mario.rossi');
+  assert.equal(await page.textContent('.chip[data-tab="notBack"] .n'), '2');
+
+  // Device storage full: a new account's export still opens (session only) with a warning
+  await page.evaluate(() => {
+    let i = 0;
+    for (const size of [262144, 16384, 1024, 64, 1]) {
+      const chunk = 'x'.repeat(size);
+      try { for (;;) localStorage.setItem('filler' + i++, chunk); } catch { /* next smaller size */ }
+    }
+  });
+  const otherZip = await makeZip('instagram-luigi-2026-11-29-Q1w2E3.zip', 'huge');
+  await page.click('#refreshBtn');
+  await page.setInputFiles('#file', otherZip);
+  await page.waitForSelector('#app:not([hidden])');
+  assert.match(await page.textContent('#toast'), /Storage full/);
+  assert.equal(await page.textContent('.chip[data-tab="notBack"] .n'), '2999');
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('filler')) localStorage.removeItem(k); });
+  await page.reload();
+  await page.waitForSelector('#app:not([hidden])');
+  await page.selectOption('#account', 'mario.rossi');
+
+  // Remember off keeps this session's history; reload then shows landing
   await page.click('#settingsBtn');
   await page.uncheck('#remember');
   await page.click('#settings .primary');
+  await page.click('#tabbar [data-view="stats"]');
+  assert.ok(await page.$('#view-stats [data-chart="hist"]'), 'history survives turning remember off');
   await page.reload();
   assert.equal(await page.isVisible('#landing'), true);
   assert.equal(await page.isVisible('#app'), false);

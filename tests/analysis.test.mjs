@@ -86,3 +86,16 @@ test('toCSV escapes and includes ISO date and profile url', () => {
   assert.equal(lines[1], 'anna,https://www.instagram.com/anna/,2024-01-02');
   assert.equal(lines[2], '"we""ird",https://www.instagram.com/we%22ird/,');
 });
+
+test('stats excludes kept accounts from notBack and reports kept', () => {
+  const s = stats(snap, new Set(['bruno']));
+  assert.equal(s.notBack, 1);
+  assert.equal(s.kept, 1);
+  assert.deepEqual(s.oldestNotBack, E('carla', 30));
+});
+
+test('overlap measures how much two following lists share', async () => {
+  const { overlap } = await import('../src/analysis.js');
+  assert.equal(overlap([E('a'), E('b'), E('c'), E('d')], [E('a'), E('b'), E('x'), E('y')]), 0.5);
+  assert.equal(overlap([], [E('a')]), 0);
+});

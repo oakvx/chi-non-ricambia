@@ -109,10 +109,11 @@ async function drawShareCard(s, t) {
 export function createStatsView(root, ctx) {
   let showTable = { year: false, hist: false };
   let shareBlob = null;
+  let shareUrl = null;
 
   function render() {
     const t = ctx.t;
-    const s = stats(ctx.snap);
+    const s = stats(ctx.snap, ctx.keep);
     const per = followsPerYear(ctx.snap.following);
     const hist = ctx.history().map((h) => ({ at: h.at, v: h.followers.length }));
     const tiles = `
@@ -171,10 +172,11 @@ export function createStatsView(root, ctx) {
     const tb = e.target.closest('.act-table');
     if (tb) { showTable[tb.dataset.k] = !showTable[tb.dataset.k]; render(); return; }
     if (e.target.closest('.act-share-make')) {
-      const s = stats(ctx.snap);
+      const s = stats(ctx.snap, ctx.keep);
+      if (shareUrl) URL.revokeObjectURL(shareUrl);
       shareBlob = await drawShareCard(s, ctx.t);
       const out = root.querySelector('.share-out');
-      const url = URL.createObjectURL(shareBlob);
+      const url = shareUrl = URL.createObjectURL(shareBlob);
       const file = new File([shareBlob], 'chi-non-ricambia.png', { type: 'image/png' });
       const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
       root.querySelector('.act-share-make').hidden = true;

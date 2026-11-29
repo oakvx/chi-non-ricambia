@@ -1,7 +1,7 @@
 import { parseExport, accountFromFilename, isZipBytes } from './parser.js';
 import { pickLang, t as tr } from './i18n.js';
 import { createStore, memoryKV, loadSettings, saveSettings } from './store.js';
-import { diff } from './analysis.js';
+import { diff, overlap } from './analysis.js';
 import { $, esc, fmtDate, toast } from './ui/dom.js';
 import { createListsView } from './ui/lists.js';
 import { createFastView } from './ui/fast.js';
@@ -15,20 +15,19 @@ const VIEWS = ['lists', 'fast', 'changes', 'stats'];
 
 let settings = loadSettings(LS);
 let lang = settings.lang || pickLang(navigator.language);
-let store = createStore(settings.remember ? LS : memoryKV());
 
 const ctx = {
   get lang() { return lang; },
   t: (k, v) => tr(lang, k, v),
-  store,
+  store: createStore(settings.remember ? LS : memoryKV()),
   account: null,
   snap: null,
   prev: null,
   duplicate: false,
   keep: new Set(),
   done: new Set(),
-  saveKeep() { ctx.store.setKeep(ctx.account, ctx.keep); },
-  saveDone() { ctx.store.setDone(ctx.account, ctx.done); },
+  saveKeep() { if (!ctx.store.setKeep(ctx.account, ctx.keep)) warnNotSaved(); },
+  saveDone() { if (!ctx.store.setDone(ctx.account, ctx.done)) warnNotSaved(); },
   history() { return ctx.store.snapshots(ctx.account); },
 };
 
@@ -39,6 +38,8 @@ const views = {
   stats: createStatsView($('view-stats'), ctx),
 };
 let current = 'lists';
+let warned = false;
+function warnNotSaved() { if (!warned) { warned = true; toast(ctx.t('notSaved')); } }
 let statusKey = null, statusVars = null;
 
 /* ---------- Theme & language ---------- */
@@ -111,7 +112,7 @@ function renderAccountSelect() {
   const wrap = document.querySelector('.account');
   wrap.hidden = accts.length < 2;
   const sel = $('account');
-  sel.innerHTML = accts.map((a) => `<option value="${esc(a.id)}"${a.id === ctx.account ? ' selected' : ''}>${esc(a.id === 'me' ? ctx.t('accountDefault') : '@' + a.id)}</option>`).join('');
+  sel.innerHTML = accts.map((a) => `<option value="${esc(a.id)}"${a.id === ctx.account ? ' selected' : ''}>${esc(/^me\d*$/.test(a.id) ? ctx.t('accountDefault') + (a.id.slice(2) ? ' ' + a.id.slice(2) : '') : '@' + a.id)}</option>`).join('');
 }
 
 /* ---------- Account loading ---------- */
@@ -126,6 +127,7 @@ function loadAccount(id, { prev, duplicate } = {}) {
   ctx.done = ctx.store.getDone(id);
   ctx.store.setLast(id);
   views.lists.reset();
+  views.fast.reset();
   return true;
 }
 
@@ -149,6 +151,26 @@ async function readFiles(fileList) {
   return { files: out, zipName };
 }
 
+// Which account does this export belong to?
+// Named zip → that account (adopting the unnamed "me" account if it's clearly the same person).
+// Loose files → the open account only if the following lists largely overlap, else a new one.
+function resolveAccount(named, parsed) {
+  const accts = ctx.store.accounts();
+  const similar = (id) => { const l = ctx.store.latest(id); return l && overlap(l.following, parsed.following) >= 0.5; };
+  if (named) {
+    if (!accts.some((a) => a.id === named) && accts.some((a) => a.id === 'me') && similar('me')) ctx.store.renameAccount('me', named);
+    return named;
+  }
+  const open = ctx.account || ctx.store.getLast();
+  if (open && similar(open)) return open;
+  const match = accts.find((a) => similar(a.id));
+  if (match) return match.id;
+  if (!accts.some((a) => a.id === 'me')) return 'me';
+  let n = 2;
+  while (accts.some((a) => a.id === 'me' + n)) n++;
+  return 'me' + n;
+}
+
 const ERRORS = { HTML_EXPORT: 'errHTML', NO_FILES: 'errNoFiles', BAD_JSON: 'errBadJSON', UNKNOWN_FORMAT: 'errUnknown', ZIP: 'errZip', TOO_BIG: 'errTooBig' };
 
 async function handleFiles(fileList) {
@@ -157,9 +179,19 @@ async function handleFiles(fileList) {
   try {
     const { files, zipName } = await readFiles([...fileList]);
     const parsed = parseExport(files);
-    const id = accountFromFilename(zipName || fileList[0].name) || ctx.account || ctx.store.getLast() || 'me';
+    const id = resolveAccount(accountFromFilename(zipName || fileList[0].name), parsed);
     const snap = { at: Math.floor(Date.now() / 1000), ...parsed };
-    const res = ctx.store.addSnapshot(id, snap);
+    let res = ctx.store.addSnapshot(id, snap);
+    if (!res.saved) {
+      // Device storage is full: keep working with this export for this session only.
+      const prevSnap = ctx.store.latest(id);
+      const mem = createStore(memoryKV());
+      if (prevSnap) mem.addSnapshot(id, prevSnap);
+      mem.setKeep(id, ctx.store.getKeep(id));
+      mem.setDone(id, ctx.store.getDone(id));
+      res = { ...mem.addSnapshot(id, snap), saved: false };
+      ctx.store = mem;
+    }
     ctx.store.pruneDone(id, new Set(parsed.following.map((e) => e.u)));
     loadAccount(id, { prev: res.prev, duplicate: res.duplicate });
     setStatus(null);
@@ -170,7 +202,8 @@ async function handleFiles(fileList) {
       if (lost) toast(ctx.t('changesToast', { n: lost }), { label: ctx.t('seeChanges'), run: () => show('changes') });
     }
   } catch (err) {
-    setStatus(ERRORS[err.message] || 'errZip', true, err.mb ? { mb: err.mb } : null);
+    if (!ERRORS[err.message]) console.warn(err);
+    setStatus(ERRORS[err.message] || 'errGeneric', true, err.mb ? { mb: err.mb } : null);
   } finally {
     $('file').value = '';
   }
@@ -210,15 +243,16 @@ $('remember').addEventListener('change', (e) => {
   settings.remember = e.target.checked;
   saveSettings(LS, settings);
   const target = createStore(settings.remember ? LS : memoryKV());
-  if (!settings.remember) createStore(LS).clearAll();
-  // Carry the current account's data into the new store.
+  // Copy the open account's data into the new store first, then wipe the device copy if needed.
   if (ctx.account) {
     ctx.store.snapshots(ctx.account).forEach((s) => target.addSnapshot(ctx.account, s));
     target.setKeep(ctx.account, ctx.keep);
     target.setDone(ctx.account, ctx.done);
     target.setLast(ctx.account);
   }
-  store = target; ctx.store = target;
+  if (!settings.remember) createStore(LS).clearAll();
+  ctx.store = target;
+  renderAccountSelect();
 });
 $('clearAll').addEventListener('click', () => {
   if (!confirm(ctx.t('clearConfirm'))) return;

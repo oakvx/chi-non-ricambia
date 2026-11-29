@@ -29,11 +29,12 @@ export function diff(prev, cur) {
   };
 }
 
-export function stats(snap) {
+export function stats(snap, keep = new Set()) {
   const fr = setOf(snap.followers);
   const fw = setOf(snap.following);
   const mutual = snap.following.filter((e) => fr.has(e.u)).length;
-  const notBackList = snap.following.filter((e) => !fr.has(e.u));
+  const allNotBack = snap.following.filter((e) => !fr.has(e.u));
+  const notBackList = allNotBack.filter((e) => !keep.has(e.u));
   const dated = notBackList.filter((e) => e.ts > 0).sort((a, b) => a.ts - b.ts);
   const following = snap.following.length;
   const followers = snap.followers.length;
@@ -42,6 +43,7 @@ export function stats(snap) {
     followers,
     mutual,
     notBack: notBackList.length,
+    kept: allNotBack.length - notBackList.length,
     fans: snap.followers.filter((e) => !fw.has(e.u)).length,
     mutualPct: following ? Math.round((mutual / following) * 100) : 0,
     ratio: following ? Math.round((followers / following) * 100) / 100 : null,
@@ -84,4 +86,12 @@ export function toCSV(entries) {
     rows.push([csvCell(e.u), `https://www.instagram.com/${encodeURIComponent(e.u)}/`, date].join(','));
   }
   return rows.join('\n') + '\n';
+}
+
+// Share of the smaller following list that also appears in the other (0..1).
+export function overlap(a, b) {
+  if (!a.length || !b.length) return 0;
+  const sb = setOf(b);
+  const common = a.filter((e) => sb.has(e.u)).length;
+  return common / Math.min(a.length, b.length);
 }

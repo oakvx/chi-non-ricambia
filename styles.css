@@ -96,7 +96,7 @@ h3 { font-size: 1.05rem; margin: 1.25rem 0 .5rem; }
   padding: .45rem .7rem; min-height: 2.5rem; max-width: 9.5rem; font-weight: 600; font-size: .9rem;
 }
 .account option { color: #16182B; }
-@media (max-width: 420px) { .icon-label { display: none; } }
+@media (max-width: 420px) { .icon-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 @media (max-width: 560px) { body.has-app .brand-name { display: none; } }
 
 /* ---------- Landing ---------- */
