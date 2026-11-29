@@ -8,7 +8,8 @@ const JSZip = (() => { const m = { exports: {} }; new Function('module', 'export
 const assert = require('assert/strict');
 
 const root = path.resolve(__dirname, '../..');
-const out = process.argv[2] || path.join(root, '.superpowers');
+const out = path.resolve(process.argv[2] || path.join(root, '.e2e-output'));
+fs.mkdirSync(out, { recursive: true });
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
