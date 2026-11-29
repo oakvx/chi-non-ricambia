@@ -50,7 +50,7 @@ async function readFiles(fileList) {
   return out;
 }
 
-const ERRORS = { HTML_EXPORT: 'errHTML', NO_FILES: 'errNoFiles', BAD_JSON: 'errBadJSON', ZIP: 'errZip' };
+const ERRORS = { HTML_EXPORT: 'errHTML', NO_FILES: 'errNoFiles', BAD_JSON: 'errBadJSON', UNKNOWN_FORMAT: 'errUnknown', ZIP: 'errZip' };
 
 async function handleFiles(fileList) {
   if (!fileList || !fileList.length) return;

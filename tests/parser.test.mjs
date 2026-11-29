@@ -73,3 +73,25 @@ test('nonFollowers returns sorted difference', () => {
 test('classifyFiles throws BAD_JSON for corrupt json file', () => {
   assert.throws(() => classifyFiles([{ name: 'following.json', text: '{oops' }]), { message: 'BAD_JSON' });
 });
+
+test('unrecognised followers shape does not produce an empty followers list', () => {
+  const f = [
+    { name: 'following.json', text: JSON.stringify({ relationships_following: [entry([{ value: 'a' }])] }) },
+    { name: 'followers_1.json', text: JSON.stringify({ relationships_followers_v2: [entry([{ value: 'a' }])] }) },
+  ];
+  assert.throws(() => classifyFiles(f), { message: 'UNKNOWN_FORMAT' });
+});
+
+test('unrecognised stray following.json elsewhere is ignored when real files exist', () => {
+  const f = [
+    { name: 'threads/following.json', text: JSON.stringify({ text_post_app_following: [entry([{ value: 'x' }])] }) },
+    { name: 'connections/followers_and_following/following.json', text: JSON.stringify({ relationships_following: [entry([{ value: 'a' }])] }) },
+    { name: 'connections/followers_and_following/followers_1.json', text: JSON.stringify([entry([{ value: 'a' }])]) },
+  ];
+  assert.deepEqual(classifyFiles(f), { following: ['a'], followers: ['a'] });
+});
+
+test('malformed percent-escape in href does not crash', () => {
+  const json = [entry([{ href: 'https://www.instagram.com/ab%E0%A4%A' }])];
+  assert.deepEqual(extractUsernames(json), ['ab%e0%a4%a']);
+});
