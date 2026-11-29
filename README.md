@@ -1,19 +1,22 @@
 # Chi non ricambia
 
-Sito web (PWA) che mostra chi segui su Instagram ma non ti segue. Funziona leggendo l'export ufficiale dei dati di Instagram **direttamente nel browser**: nessun login, nessuna password, nessun dato inviato a server.
+App web (PWA) per Instagram: chi non ricambia il follow, chi ha smesso di seguirti, fan, richieste in sospeso, statistiche. Legge l'export ufficiale dei dati di Instagram **direttamente nel browser**: nessun login, nessuna password, nessun dato inviato a server.
 
-## Come si usa
-1. Instagram → Centro gestione account → Esporta le tue informazioni → solo "Follower e persone/Pagine seguite", formato **JSON**.
-2. Apri il sito e carica il `.zip`.
-3. Per ogni persona: "Apri profilo", togli il follow su Instagram, poi "✓ Fatto" (salvato sul dispositivo).
+**Sito:** https://oakvx.github.io/chi-non-ricambia/
+
+## Funzioni
+- **Liste**: Non ricambiano · Fan · Richieste inviate · Richieste ricevute · Smessi di recente · Tenuti — con ricerca, ordinamento per data, copia e CSV.
+- **Fatto / Tieni**: segna chi hai già tolto e chi vuoi continuare a seguire.
+- **Modalità veloce**: un profilo alla volta, con contatore giornaliero e promemoria per le pause.
+- **Novità**: confronto con l'export precedente (chi ha smesso di seguirti, nuovi follower).
+- **Statistiche**: numeri, reciproci, follower nel tempo, persone seguite per anno, immagine per le storie.
+- **Più account**, tema scuro, italiano/inglese, dati ricordati solo sul dispositivo (disattivabile).
 
 ## Sviluppo
-- `npm test`: test unitari (parser, lingue, salvataggio).
-- `npm run e2e`: test end-to-end con Playwright (richiede `playwright` installato).
-- `npm start`: server locale su http://localhost:8080.
-
-## Pubblicazione
-È un sito statico: basta caricare la cartella (senza `tests/`, `docs/`) su GitHub Pages, Netlify o Cloudflare Pages. Serve HTTPS perché l'app sia installabile.
+- `npm test` — test unitari (parser, analisi, salvataggio, SEO, lingue).
+- `npm run e2e` — test end-to-end con Playwright.
+- `npm run build:static` — copia i testi italiani in `index.html` (da lanciare dopo aver modificato `src/i18n.js`).
+- `npm start` — server locale su http://localhost:8080.
 
 Font: Bricolage Grotesque (SIL OFL, `fonts/OFL.txt`). JSZip (MIT, `vendor/jszip-LICENSE.md`).
 Progetto indipendente, non affiliato a Instagram o Meta.

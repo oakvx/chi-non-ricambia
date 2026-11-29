@@ -1,153 +1,241 @@
-import { classifyFiles, nonFollowers } from './parser.js';
-import { pickLang, t } from './i18n.js';
-import { loadDone, saveDone } from './storage.js';
+import { parseExport, accountFromFilename, isZipBytes } from './parser.js';
+import { pickLang, t as tr } from './i18n.js';
+import { createStore, memoryKV, loadSettings, saveSettings } from './store.js';
+import { diff } from './analysis.js';
+import { $, esc, fmtDate, toast } from './ui/dom.js';
+import { createListsView } from './ui/lists.js';
+import { createFastView } from './ui/fast.js';
+import { createChangesView } from './ui/changes.js';
+import { createStatsView } from './ui/stats.js';
 
-const $ = (id) => document.getElementById(id);
-const store = window.localStorage;
+const LS = (() => { try { const k = '__ignf'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch { return memoryKV(); } })();
+const MAX_MB = 300;
+const RELEVANT = /(^|\/)(following|followers(_\d+)?|pending_follow_requests|follow_requests_you['’]ve_received|recently_unfollowed_profiles)\.(json|html)$/i;
+const VIEWS = ['lists', 'fast', 'changes', 'stats'];
 
-let lang = (() => { try { return store.getItem('ignf.lang'); } catch { return null; } })() || pickLang(navigator.language);
-let done = loadDone(store);
-let data = null; // { following, followers, not }
-let statusKey = '';
+let settings = loadSettings(LS);
+let lang = settings.lang || pickLang(navigator.language);
+let store = createStore(settings.remember ? LS : memoryKV());
 
-const RELEVANT = /(^|\/)(following|followers(_\d+)?)\.(json|html)$/i;
+const ctx = {
+  get lang() { return lang; },
+  t: (k, v) => tr(lang, k, v),
+  store,
+  account: null,
+  snap: null,
+  prev: null,
+  duplicate: false,
+  keep: new Set(),
+  done: new Set(),
+  saveKeep() { ctx.store.setKeep(ctx.account, ctx.keep); },
+  saveDone() { ctx.store.setDone(ctx.account, ctx.done); },
+  history() { return ctx.store.snapshots(ctx.account); },
+};
+
+const views = {
+  lists: createListsView($('view-lists'), ctx),
+  fast: createFastView($('view-fast'), ctx),
+  changes: createChangesView($('view-changes'), ctx),
+  stats: createStatsView($('view-stats'), ctx),
+};
+let current = 'lists';
+let statusKey = null, statusVars = null;
+
+/* ---------- Theme & language ---------- */
+function applyTheme() {
+  const root = document.documentElement;
+  if (settings.theme === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = settings.theme;
+  document.querySelectorAll('[data-theme]').forEach((b) => b.tagName === 'BUTTON' && b.setAttribute('aria-pressed', String(b.dataset.theme === settings.theme)));
+}
 
 function applyLang() {
   document.documentElement.lang = lang;
-  document.title = t(lang, 'pageTitle');
-  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(lang, el.dataset.i18n); });
-  document.querySelectorAll('[data-i18n-ph]').forEach((el) => {
-    el.placeholder = t(lang, el.dataset.i18nPh);
-    el.setAttribute('aria-label', t(lang, el.dataset.i18nPh));
-  });
+  document.title = ctx.t('pageTitle');
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = ctx.t(el.dataset.i18n); });
   document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
-  if (statusKey) setStatus(statusKey, $('status').classList.contains('error'));
-  if (data) render();
+  if (statusKey) setStatus(statusKey, $('status').classList.contains('error'), statusVars);
+  renderAccountSelect();
+  if (ctx.snap) { renderInfo(); views[current].render(); }
 }
 
-function setStatus(key, isError = false) {
-  statusKey = key;
+function setStatus(key, isError = false, vars = null) {
+  statusKey = key; statusVars = vars;
   const el = $('status');
-  el.textContent = key ? t(lang, key) : '';
+  el.textContent = key ? ctx.t(key, vars) : '';
   el.classList.toggle('error', isError);
 }
 
-async function readFiles(fileList) {
-  const out = [];
-  for (const file of fileList) {
-    const lower = file.name.toLowerCase();
-    if (lower.endsWith('.zip')) {
-      let zip;
-      try { zip = await JSZip.loadAsync(file); } catch { throw new Error('ZIP'); }
-      const entries = Object.values(zip.files).filter((e) => !e.dir && RELEVANT.test(e.name));
-      for (const e of entries) {
-        out.push({ name: e.name, text: e.name.toLowerCase().endsWith('.json') ? await e.async('string') : '' });
-      }
-    } else {
-      out.push({ name: file.name, text: lower.endsWith('.json') ? await file.text() : '' });
-    }
-  }
-  return out;
+/* ---------- Navigation ---------- */
+function show(view) {
+  if (!VIEWS.includes(view)) view = 'lists';
+  current = view;
+  VIEWS.forEach((v) => { $('view-' + v).hidden = v !== view; });
+  document.querySelectorAll('#tabbar [data-view]').forEach((b) => {
+    if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  views[view].render();
+  if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
 }
 
-const ERRORS = { HTML_EXPORT: 'errHTML', NO_FILES: 'errNoFiles', BAD_JSON: 'errBadJSON', UNKNOWN_FORMAT: 'errUnknown', ZIP: 'errZip' };
+function enterApp(view = 'lists') {
+  $('landing').hidden = true;
+  $('app').hidden = false;
+  $('tabbar').hidden = false;
+  $('refreshBtn').hidden = false;
+  document.body.classList.add('has-app');
+  renderInfo();
+  renderAccountSelect();
+  show(view);
+  window.scrollTo(0, 0);
+}
+
+function showLanding() {
+  $('landing').hidden = false;
+  $('app').hidden = true;
+  $('tabbar').hidden = true;
+  $('refreshBtn').hidden = true;
+  $('backToApp').hidden = !ctx.snap;
+  document.body.classList.remove('has-app');
+  window.scrollTo(0, 0);
+}
+
+function renderInfo() {
+  if (!ctx.snap) return;
+  const days = Math.floor((Date.now() / 1000 - ctx.snap.at) / 86400);
+  const date = fmtDate(lang, ctx.snap.at, { day: 'numeric', month: 'long', year: 'numeric' });
+  $('dataInfo').innerHTML = esc(ctx.t('updatedAt', { date })) + (days >= 7 ? `<span class="stale">${esc(ctx.t('staleHint', { days }))}</span>` : '');
+}
+
+function renderAccountSelect() {
+  const accts = ctx.store.accounts();
+  const wrap = document.querySelector('.account');
+  wrap.hidden = accts.length < 2;
+  const sel = $('account');
+  sel.innerHTML = accts.map((a) => `<option value="${esc(a.id)}"${a.id === ctx.account ? ' selected' : ''}>${esc(a.id === 'me' ? ctx.t('accountDefault') : '@' + a.id)}</option>`).join('');
+}
+
+/* ---------- Account loading ---------- */
+function loadAccount(id, { prev, duplicate } = {}) {
+  const snaps = ctx.store.snapshots(id);
+  if (!snaps.length) return false;
+  ctx.account = id;
+  ctx.snap = snaps[snaps.length - 1];
+  ctx.prev = prev !== undefined ? prev : (snaps.length > 1 ? snaps[snaps.length - 2] : null);
+  ctx.duplicate = !!duplicate;
+  ctx.keep = ctx.store.getKeep(id);
+  ctx.done = ctx.store.getDone(id);
+  ctx.store.setLast(id);
+  views.lists.reset();
+  return true;
+}
+
+/* ---------- Import ---------- */
+async function readFiles(fileList) {
+  const out = [];
+  let zipName = null;
+  for (const file of fileList) {
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (isZipBytes(head)) {
+      if (file.size > MAX_MB * 1024 * 1024) throw Object.assign(new Error('TOO_BIG'), { mb: Math.round(file.size / 1048576) });
+      zipName = zipName || file.name;
+      let zip;
+      try { zip = await JSZip.loadAsync(file); } catch { throw new Error('ZIP'); }
+      const entries = Object.values(zip.files).filter((e) => !e.dir && RELEVANT.test(e.name) && !e.name.includes('__MACOSX'));
+      for (const e of entries) out.push({ name: e.name, text: e.name.toLowerCase().endsWith('.json') ? await e.async('string') : '' });
+    } else {
+      out.push({ name: file.name, text: /\.json$/i.test(file.name) ? await file.text() : '' });
+    }
+  }
+  return { files: out, zipName };
+}
+
+const ERRORS = { HTML_EXPORT: 'errHTML', NO_FILES: 'errNoFiles', BAD_JSON: 'errBadJSON', UNKNOWN_FORMAT: 'errUnknown', ZIP: 'errZip', TOO_BIG: 'errTooBig' };
 
 async function handleFiles(fileList) {
   if (!fileList || !fileList.length) return;
   setStatus('reading');
   try {
-    const files = await readFiles(fileList);
-    const { following, followers } = classifyFiles(files);
-    data = { following, followers, not: nonFollowers(following, followers) };
-    setStatus('');
-    $('intro').hidden = true;
-    $('results').hidden = false;
-    $('search').value = '';
-    render();
-    $('results').scrollIntoView({ block: 'start' });
+    const { files, zipName } = await readFiles([...fileList]);
+    const parsed = parseExport(files);
+    const id = accountFromFilename(zipName || fileList[0].name) || ctx.account || ctx.store.getLast() || 'me';
+    const snap = { at: Math.floor(Date.now() / 1000), ...parsed };
+    const res = ctx.store.addSnapshot(id, snap);
+    ctx.store.pruneDone(id, new Set(parsed.following.map((e) => e.u)));
+    loadAccount(id, { prev: res.prev, duplicate: res.duplicate });
+    setStatus(null);
+    enterApp('lists');
+    if (!res.saved) toast(ctx.t('notSaved'));
+    else if (res.prev && !res.duplicate) {
+      const lost = diff(res.prev, ctx.snap).lostFollowers.length;
+      if (lost) toast(ctx.t('changesToast', { n: lost }), { label: ctx.t('seeChanges'), run: () => show('changes') });
+    }
   } catch (err) {
-    setStatus(ERRORS[err.message] || 'errZip', true);
+    setStatus(ERRORS[err.message] || 'errZip', true, err.mb ? { mb: err.mb } : null);
   } finally {
     $('file').value = '';
   }
 }
 
-function rowHTML(u) {
-  const isDone = done.has(u);
-  const safe = encodeURIComponent(u);
-  return `<li class="row${isDone ? ' done' : ''}" data-u="${safe}">
-    <span class="name"><span>@${escapeHTML(u)}</span></span>
-    <a class="btn open" href="https://www.instagram.com/${safe}/" target="_blank" rel="noopener noreferrer">${t(lang, 'openProfile')}</a>
-    <button type="button" class="btn toggle" aria-pressed="${isDone}">${isDone ? t(lang, 'undo') : '✓ ' + t(lang, 'markDone')}</button>
-  </li>`;
-}
-
-function escapeHTML(s) {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-function render() {
-  const q = $('search').value.trim().toLowerCase().replace(/^@/, '');
-  const hide = $('hideDone').checked;
-  $('nFollowing').textContent = data.following.length;
-  $('nFollowers').textContent = data.followers.length;
-  $('nNot').textContent = data.not.length;
-  const shown = data.not.filter((u) => (!q || u.includes(q)) && !(hide && done.has(u)));
-  $('list').innerHTML = shown.map(rowHTML).join('');
-  const doneHere = data.not.filter((u) => done.has(u)).length;
-  $('progress').textContent = data.not.length ? `${doneHere} / ${data.not.length} ${t(lang, 'doneCount')}` : '';
-  const empty = $('emptyMsg');
-  empty.hidden = shown.length > 0;
-  empty.textContent = data.not.length === 0 ? t(lang, 'empty') : t(lang, 'noMatch');
-  document.querySelector('.tools').hidden = data.not.length === 0;
-}
-
-function toggleDone(li) {
-  const u = decodeURIComponent(li.dataset.u);
-  if (done.has(u)) done.delete(u); else done.add(u);
-  saveDone(store, done);
-  const isDone = done.has(u);
-  if (isDone && $('hideDone').checked) { render(); return; }
-  li.classList.toggle('done', isDone);
-  const b = li.querySelector('.toggle');
-  b.setAttribute('aria-pressed', String(isDone));
-  b.textContent = isDone ? t(lang, 'undo') : '✓ ' + t(lang, 'markDone');
-  const doneHere = data.not.filter((x) => done.has(x)).length;
-  $('progress').textContent = `${doneHere} / ${data.not.length} ${t(lang, 'doneCount')}`;
-}
-
-// Events
+/* ---------- Events ---------- */
 $('file').addEventListener('change', (e) => handleFiles(e.target.files));
-const drop = document.querySelector('.drop');
-['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('dragover'); }));
-['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('dragover'); }));
-drop.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files));
 
-$('list').addEventListener('click', (e) => {
-  const btn = e.target.closest('.toggle');
-  if (btn) toggleDone(btn.closest('.row'));
+// Drop anywhere: never let the browser navigate away to the file.
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove('dragging');
+  if (e.dataTransfer?.files?.length) { showLanding(); handleFiles(e.dataTransfer.files); }
 });
-$('search').addEventListener('input', render);
-$('hideDone').addEventListener('change', render);
-$('newFile').addEventListener('click', () => {
-  data = null;
-  $('results').hidden = true;
-  $('intro').hidden = false;
-  window.scrollTo(0, 0);
-});
-$('resetDone').addEventListener('click', () => {
-  if (!confirm(t(lang, 'resetConfirm'))) return;
-  done = new Set();
-  saveDone(store, done);
-  render();
-});
-document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
-  lang = b.dataset.lang;
-  try { store.setItem('ignf.lang', lang); } catch { /* ignore */ }
-  applyLang();
-}));
 
+$('tabbar').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) { show(b.dataset.view); window.scrollTo(0, 0); } });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (ctx.snap && VIEWS.includes(v) && v !== current) show(v); });
+$('refreshBtn').addEventListener('click', showLanding);
+$('backToApp').addEventListener('click', () => enterApp(current));
+$('account').addEventListener('change', (e) => { if (loadAccount(e.target.value)) enterApp(current); });
+
+// Settings
+const dlg = $('settings');
+$('settingsBtn').addEventListener('click', () => { $('remember').checked = settings.remember; applyTheme(); applyLang(); dlg.showModal(); });
+dlg.addEventListener('click', (e) => {
+  const lb = e.target.closest('[data-lang]');
+  if (lb) { lang = lb.dataset.lang; settings.lang = lang; saveSettings(LS, settings); applyLang(); return; }
+  const tb = e.target.closest('button[data-theme]');
+  if (tb) { settings.theme = tb.dataset.theme; saveSettings(LS, settings); applyTheme(); }
+});
+$('remember').addEventListener('change', (e) => {
+  settings.remember = e.target.checked;
+  saveSettings(LS, settings);
+  const target = createStore(settings.remember ? LS : memoryKV());
+  if (!settings.remember) createStore(LS).clearAll();
+  // Carry the current account's data into the new store.
+  if (ctx.account) {
+    ctx.store.snapshots(ctx.account).forEach((s) => target.addSnapshot(ctx.account, s));
+    target.setKeep(ctx.account, ctx.keep);
+    target.setDone(ctx.account, ctx.done);
+    target.setLast(ctx.account);
+  }
+  store = target; ctx.store = target;
+});
+$('clearAll').addEventListener('click', () => {
+  if (!confirm(ctx.t('clearConfirm'))) return;
+  ctx.store.clearAll();
+  createStore(LS).clearAll();
+  Object.assign(ctx, { account: null, snap: null, prev: null, keep: new Set(), done: new Set() });
+  dlg.close();
+  showLanding();
+  $('backToApp').hidden = true;
+  toast(ctx.t('cleared'));
+});
+
+/* ---------- Start ---------- */
+applyTheme();
 applyLang();
+const last = ctx.store.getLast() || ctx.store.accounts()[0]?.id;
+if (last && loadAccount(last)) enterApp(location.hash.slice(1) || 'lists');
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

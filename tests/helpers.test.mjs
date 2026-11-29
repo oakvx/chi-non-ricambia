@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pickLang, t, STRINGS } from '../src/i18n.js';
-import { loadDone, saveDone } from '../src/storage.js';
 
+// eslint-disable-next-line no-unused-vars
 const memStore = (init = {}) => { const d = { ...init }; return { getItem: (k) => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, d }; };
 
 test('pickLang chooses it for italian locales, en otherwise', () => {
@@ -22,21 +22,7 @@ test('t returns string for lang and falls back to key', () => {
   assert.equal(t('en', 'nope_missing'), 'nope_missing');
 });
 
-test('loadDone returns empty set on missing or corrupt storage', () => {
-  assert.equal(loadDone(memStore()).size, 0);
-  assert.equal(loadDone(memStore({ 'ignf.done': '{bad' })).size, 0);
-  assert.equal(loadDone(memStore({ 'ignf.done': '"str"' })).size, 0);
-});
-
-test('saveDone then loadDone round-trips under key ignf.done', () => {
-  const s = memStore();
-  saveDone(s, new Set(['a', 'b']));
-  assert.deepEqual(JSON.parse(s.d['ignf.done']).sort(), ['a', 'b']);
-  assert.deepEqual([...loadDone(s)].sort(), ['a', 'b']);
-});
-
-test('loadDone survives a throwing storage', () => {
-  const bad = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
-  assert.equal(loadDone(bad).size, 0);
-  assert.doesNotThrow(() => saveDone(bad, new Set(['x'])));
+test('t interpolates {vars}', () => {
+  assert.equal(t('it', 'fastLeft', { n: 3 }), '3 rimasti');
+  assert.equal(t('en', 'doneCount', { n: 1, total: 4 }), '1 / 4 done');
 });

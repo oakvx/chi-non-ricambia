@@ -3,9 +3,9 @@ const { chromium, devices } = require('playwright');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const assert = require('assert/strict');
 // vendor/*.js is treated as ESM (package type=module); load the UMD bundle manually.
 const JSZip = (() => { const m = { exports: {} }; new Function('module', 'exports', fs.readFileSync(path.join(__dirname, '../../vendor/jszip.min.js'), 'utf8'))(m, m.exports); return m.exports; })();
-const assert = require('assert/strict');
 
 const root = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(root, '.e2e-output'));
@@ -20,20 +20,26 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(f).pipe(res);
 });
 
-const e = (v, title) => ({ title: title || '', media_list_data: [], string_list_data: [v ? { href: `https://www.instagram.com/${v}`, value: v, timestamp: 1 } : { href: `https://www.instagram.com/_u/${title}`, timestamp: 1 }] });
+const Y = (y) => Date.UTC(y, 3, 1) / 1000;
+const e = (v, ts = Y(2022)) => ({ title: '', media_list_data: [], string_list_data: [{ href: `https://www.instagram.com/${v}`, value: v, timestamp: ts }] });
+const D = 'connections/followers_and_following/';
 
-async function makeZip(kind) {
+async function makeZip(name, kind) {
   const z = new JSZip();
-  const dir = 'connections/followers_and_following/';
   if (kind === 'html') {
-    z.file(dir + 'following.html', '<html></html>');
-    z.file(dir + 'followers_1.html', '<html></html>');
-  } else {
-    z.file(dir + 'following.json', JSON.stringify({ relationships_following: [e('anna'), e('Bruno'), e(null, 'carla'), e('dario'), e('<img src=x onerror=alert(1)>')] }));
-    z.file(dir + 'followers_1.json', JSON.stringify([e('anna')]));
-    z.file(dir + 'followers_2.json', JSON.stringify([e('dario'), e('zeta')]));
+    z.file(D + 'following.html', '<html></html>');
+    z.file(D + 'followers_1.html', '<html></html>');
+  } else if (kind === 'v1') {
+    z.file(D + 'following.json', JSON.stringify({ relationships_following: [e('anna', Y(2019)), e('Bruno', Y(2020)), e('carla', Y(2023)), e('dario', Y(2021)), e('<img src=x onerror=alert(1)>', Y(2024))] }));
+    z.file(D + 'followers_1.json', JSON.stringify([e('anna'), e('lost1')]));
+    z.file(D + 'followers_2.json', JSON.stringify([e('dario'), e('zeta')]));
+    z.file(D + 'pending_follow_requests.json', JSON.stringify({ relationships_follow_requests_sent: [e('privato1')] }));
+    z.file(D + 'recently_unfollowed_profiles.json', JSON.stringify({ relationships_unfollowed_users: [e('exfriend')] }));
+  } else if (kind === 'v2') {
+    z.file(D + 'following.json', JSON.stringify({ relationships_following: [e('anna', Y(2019)), e('Bruno', Y(2020)), e('carla', Y(2023)), e('dario', Y(2021)), e('nuovo', Y(2026))] }));
+    z.file(D + 'followers_1.json', JSON.stringify([e('anna'), e('dario'), e('zeta'), e('fresh')]));
   }
-  const f = path.join(out, `fixture-${kind}.zip`);
+  const f = path.join(out, name);
   fs.writeFileSync(f, await z.generateAsync({ type: 'nodebuffer' }));
   return f;
 }
@@ -41,66 +47,145 @@ async function makeZip(kind) {
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const url = `http://localhost:${server.address().port}/`;
-  const good = await makeZip('json');
-  const bad = await makeZip('html');
+  const html = await makeZip('export-html.zip', 'html');
+  const v1 = await makeZip('instagram-mario.rossi-2026-11-20-AbC123.zip', 'v1');
+  const v2 = await makeZip('instagram-mario.rossi-2026-11-29-XyZ789.zip', 'v2');
+  const noExt = path.join(out, 'download_no_extension');
+  fs.copyFileSync(v1, noExt);
+
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'it-IT' });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'it-IT', acceptDownloads: true });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (er) => errors.push(er.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('dialog', (d) => d.accept());
+  const shot = (n) => page.screenshot({ path: path.join(out, n), fullPage: false });
+  const count = (sel) => page.$$eval(sel, (r) => r.length);
 
   await page.goto(url);
   assert.equal(await page.textContent('h1'), 'Chi non ricambia');
-  await page.screenshot({ path: path.join(out, 'shot-1-intro.png'), fullPage: true });
+  assert.equal(await page.getAttribute('.btn-ig', 'href'), 'https://accountscenter.instagram.com/info_and_permissions/dyi/');
+  await page.screenshot({ path: path.join(out, 'v2-1-landing.png'), fullPage: true });
 
   // HTML export → error
-  await page.setInputFiles('#file', bad);
+  await page.setInputFiles('#file', html);
   await page.waitForSelector('#status.error');
   assert.match(await page.textContent('#status'), /formato HTML/);
 
-  // JSON export → results
-  await page.setInputFiles('#file', good);
-  await page.waitForSelector('#results:not([hidden])');
-  assert.equal(await page.textContent('#nFollowing'), '5');
-  assert.equal(await page.textContent('#nFollowers'), '3');
-  assert.equal(await page.textContent('#nNot'), '3');
-  const names = await page.$$eval('.row .name', (els) => els.map((x) => x.textContent.trim()));
+  // Zip without .zip extension is recognised; first import
+  await page.setInputFiles('#file', noExt);
+  await page.waitForSelector('#app:not([hidden])');
+  assert.equal(await page.textContent('.chip[data-tab="notBack"] .n'), '3');
+  assert.equal(await page.textContent('.chip[data-tab="fans"] .n'), '2');
+  assert.equal(await page.textContent('.chip[data-tab="pending"] .n'), '1');
+  assert.equal(await page.textContent('.chip[data-tab="received"] .n'), '–');
+  const names = await page.$$eval('#view-lists .row .name', (els) => els.map((x) => x.textContent.trim()));
   assert.deepEqual(names, ['@<img src=x onerror=alert(1)>', '@bruno', '@carla']);
-  assert.equal(await page.getAttribute('.row[data-u="bruno"] a.open', 'href'), 'https://www.instagram.com/bruno/');
 
-  // Mark done + persist
-  await page.click('.row[data-u="bruno"] .toggle');
+  // Re-import with account filename (same data → same account "mario.rossi" created now)
+  await page.click('#refreshBtn');
+  await page.setInputFiles('#file', v1);
+  await page.waitForSelector('#app:not([hidden])');
+
+  // Sort oldest first
+  await page.selectOption('#view-lists .sort', 'oldest');
+  assert.deepEqual(await page.$$eval('#view-lists .row .name', (els) => els.map((x) => x.textContent.trim())), ['@bruno', '@carla', '@<img src=x onerror=alert(1)>']);
+
+  // Done + progress
+  await page.click('.row[data-u="bruno"] .act-done');
   assert.ok(await page.$('.row[data-u="bruno"].done'));
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: path.join(out, 'shot-2-results.png'), fullPage: true });
+  assert.match(await page.textContent('#view-lists .progress'), /^1 \/ 3/);
+
+  // Keep with undo, then keep for real
+  await page.click('.row[data-u="carla"] .act-keep');
+  assert.equal(await page.$('.row[data-u="carla"]'), null);
+  assert.equal(await page.textContent('.chip[data-tab="kept"] .n'), '1');
+  await page.click('#toast button');
+  assert.ok(await page.$('.row[data-u="carla"]'));
+  await page.click('.row[data-u="carla"] .act-keep');
+  await page.waitForTimeout(300);
+  await shot('v2-2-lists.png');
 
   // Search
-  await page.fill('#search', '@car');
-  assert.equal(await page.$$eval('.row', (r) => r.length), 1);
-  await page.fill('#search', '');
+  await page.fill('#view-lists .search', '@bru');
+  await page.waitForTimeout(250);
+  assert.equal(await count('#view-lists .row'), 1);
+  await page.fill('#view-lists .search', '');
+  await page.waitForTimeout(250);
 
-  // Hide done
-  await page.check('#hideDone');
-  assert.equal(await page.$('.row[data-u="bruno"]'), null);
-  await page.uncheck('#hideDone');
+  // CSV download
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#view-lists .act-csv')]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  assert.match(csv, /^username,profile_url,date\n/);
 
-  // Reload: done mark persisted
+  // Optional list not included
+  await page.click('.chip[data-tab="received"]');
+  assert.ok(await page.$('#view-lists .note'));
+  await page.click('.chip[data-tab="unfollowed"]');
+  assert.equal(await count('#view-lists .row'), 1);
+
+  // No horizontal overflow on mobile
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal scroll');
+
+  // Persistence: reload shows data without re-upload
   await page.reload();
-  await page.setInputFiles('#file', good);
-  await page.waitForSelector('#results:not([hidden])');
+  await page.waitForSelector('#app:not([hidden])');
   assert.ok(await page.$('.row[data-u="bruno"].done'));
-  assert.match(await page.textContent('#progress'), /^1 \/ 3/);
+  assert.equal(await page.textContent('.chip[data-tab="kept"] .n'), '1');
 
-  // Language switch
-  await page.click('[data-lang="en"]');
-  assert.equal(await page.textContent('h1'), 'Not Following Back');
-  assert.equal(await page.textContent('.row[data-u="carla"] a.open'), 'Open profile');
+  // Quick mode
+  await page.click('#tabbar [data-view="fast"]');
+  assert.match(await page.textContent('#view-fast .fast-meta'), /1 rimasti/);
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.click('#view-fast .act-open')]);
+  await popup.close();
+  await page.waitForSelector('#view-fast .act-yes');
+  await shot('v2-3-fast.png');
+  await page.click('#view-fast .act-yes');
+  assert.match(await page.textContent('#view-fast .card'), /Finito/);
+  assert.match(await page.textContent('#view-fast .fast-meta'), /Oggi: 1/);
 
-  // Reset
-  await page.click('#resetDone');
-  assert.equal(await page.$('.row.done'), null);
+  // Second export → changes
+  await page.click('#refreshBtn');
+  await page.setInputFiles('#file', v2);
+  await page.waitForSelector('#toast:not([hidden])');
+  assert.match(await page.textContent('#toast'), /1 hanno smesso di seguirti/);
+  await page.click('#toast button');
+  await page.waitForSelector('#view-changes:not([hidden])');
+  const groups = await page.$$eval('#view-changes .group', (gs) => gs.map((g) => g.querySelector('h3 span').textContent + ':' + [...g.querySelectorAll('.name')].map((n) => n.textContent.trim()).join(',')));
+  assert.deepEqual(groups, ['Hanno smesso di seguirti:@lost1', 'Nuovi follower:@fresh', 'Hai smesso di seguire:@<img src=x onerror=alert(1)>', 'Hai iniziato a seguire:@nuovo']);
+  await shot('v2-4-changes.png');
+
+  // Stats
+  await page.click('#tabbar [data-view="stats"]');
+  assert.equal(await page.textContent('#view-stats .hero-tile dd'), '3');
+  assert.ok(await page.$('#view-stats [data-chart="year"] .bar-mark'));
+  assert.ok(await page.$('#view-stats [data-chart="hist"] .line-mark'));
+  await page.click('#view-stats [data-chart="year"] g.b');
+  assert.ok(await page.$('#view-stats .tip'));
+  await page.click('#view-stats .act-table[data-k="year"]');
+  assert.ok(await page.$('#view-stats .data-table'));
+  await page.click('#view-stats .act-share-make');
+  await page.waitForSelector('#view-stats .share-out img');
+  await page.screenshot({ path: path.join(out, 'v2-5-stats.png'), fullPage: true });
+
+  // Settings: dark theme + English
+  await page.click('#settingsBtn');
+  await page.click('button[data-theme="dark"]');
+  await page.click('button[data-lang="en"]');
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+  await page.click('#settings .primary');
+  assert.equal(await page.textContent('#tabbar [data-view="stats"] span'), 'Stats');
+  await page.click('#tabbar [data-view="lists"]');
+  await shot('v2-6-dark.png');
+
+  // Remember off → reload shows landing
+  await page.click('#settingsBtn');
+  await page.uncheck('#remember');
+  await page.click('#settings .primary');
+  await page.reload();
+  assert.equal(await page.isVisible('#landing'), true);
+  assert.equal(await page.isVisible('#app'), false);
 
   assert.deepEqual(errors, []);
   await browser.close();
