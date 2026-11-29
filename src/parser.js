@@ -8,66 +8,112 @@ function usernameFromHref(href) {
   try { return decodeURIComponent(m[1]); } catch { return m[1]; }
 }
 
-function entryUsername(entry) {
+function entryOf(entry) {
   const sld = Array.isArray(entry?.string_list_data) ? entry.string_list_data[0] : undefined;
-  return (sld?.value || entry?.title || usernameFromHref(sld?.href) || '').trim().toLowerCase();
+  const u = (sld?.value || entry?.title || usernameFromHref(sld?.href) || '').trim().toLowerCase();
+  const ts = Number(sld?.timestamp) || 0;
+  return { u, ts };
 }
+
+const KNOWN_KEYS = [
+  'relationships_following',
+  'relationships_followers',
+  'relationships_follow_requests_sent',
+  'relationships_follow_requests_received',
+  'relationships_unfollowed_users',
+  'relationships_permanent_follow_requests',
+];
 
 // Returns null when the JSON shape is not one we recognise.
 function listOf(json) {
   if (Array.isArray(json)) return json;
   if (json && typeof json === 'object') {
-    for (const k of ['relationships_following', 'relationships_followers']) {
-      if (Array.isArray(json[k])) return json[k];
-    }
+    for (const k of KNOWN_KEYS) if (Array.isArray(json[k])) return json[k];
   }
   return null;
 }
 
-function namesOf(list) {
-  const out = new Set();
-  for (const e of list) {
-    const u = entryUsername(e);
-    if (u) out.add(u);
+function entriesOf(list) {
+  const seen = new Map();
+  for (const raw of list) {
+    const e = entryOf(raw);
+    if (e.u && !seen.has(e.u)) seen.set(e.u, e);
   }
-  return [...out];
+  return [...seen.values()];
 }
 
 export function extractUsernames(json) {
-  return namesOf(listOf(json) || []);
+  return entriesOf(listOf(json) || []).map((e) => e.u);
 }
 
 const base = (name) => name.split('/').pop().toLowerCase();
-const isFollowing = (b, ext) => b === `following.${ext}`;
-const isFollowers = (b, ext) => new RegExp(`^followers(_\\d+)?\\.${ext}$`).test(b);
+const KINDS = {
+  following: /^following\.json$/,
+  followers: /^followers(_\d+)?\.json$/,
+  pending: /^pending_follow_requests\.json$/,
+  received: /^follow_requests_you['’]ve_received\.json$/,
+  unfollowed: /^recently_unfollowed_profiles\.json$/,
+};
+const HTML_RE = /^(following|followers(_\d+)?)\.html$/;
+const PREFERRED = /followers_and_following\//i;
+
+function kindOf(name) {
+  const b = base(name);
+  for (const [k, re] of Object.entries(KINDS)) if (re.test(b)) return k;
+  return null;
+}
+
+export function parseExport(files) {
+  let hasHtml = false;
+  const byKind = {};
+  for (const f of files) {
+    if (HTML_RE.test(base(f.name))) { hasHtml = true; continue; }
+    const k = kindOf(f.name);
+    if (k) (byKind[k] ||= []).push(f);
+  }
+  const out = { following: [], followers: [], pending: [], received: [], unfollowed: [] };
+  const found = {};
+  let hasUnknown = false;
+  for (const [k, group] of Object.entries(byKind)) {
+    // Prefer the real Instagram folder when same-named files exist elsewhere (e.g. Threads).
+    const pref = group.filter((f) => PREFERRED.test(f.name));
+    const use = pref.length ? pref : group;
+    const merged = new Map();
+    for (const f of use) {
+      let json;
+      try { json = JSON.parse(f.text); } catch { throw new Error('BAD_JSON'); }
+      const list = listOf(json);
+      // An unrecognised shape must not count as "file present": an empty followers
+      // list would wrongly flag every followed account as a non-follower.
+      if (!list) { hasUnknown = true; continue; }
+      found[k] = true;
+      for (const e of entriesOf(list)) if (!merged.has(e.u)) merged.set(e.u, e);
+    }
+    out[k] = [...merged.values()];
+  }
+  if (!found.following || !found.followers) {
+    if (hasUnknown) throw new Error('UNKNOWN_FORMAT');
+    throw new Error(hasHtml && !byKind.following && !byKind.followers ? 'HTML_EXPORT' : 'NO_FILES');
+  }
+  out.has = { pending: !!found.pending, received: !!found.received, unfollowed: !!found.unfollowed };
+  return out;
+}
 
 export function classifyFiles(files) {
-  const following = new Set();
-  const followers = new Set();
-  let hasFollowing = false, hasFollowers = false, hasHtml = false, hasUnknown = false;
-  for (const f of files) {
-    const b = base(f.name);
-    if (isFollowing(b, 'html') || isFollowers(b, 'html')) { hasHtml = true; continue; }
-    const fw = isFollowing(b, 'json'), fr = isFollowers(b, 'json');
-    if (!fw && !fr) continue;
-    let json;
-    try { json = JSON.parse(f.text); } catch { throw new Error('BAD_JSON'); }
-    const list = listOf(json);
-    // An unrecognised shape must not count as "file present": an empty followers
-    // list would wrongly flag every followed account as a non-follower.
-    if (!list) { hasUnknown = true; continue; }
-    const names = namesOf(list);
-    if (fw) { hasFollowing = true; names.forEach((n) => following.add(n)); }
-    else { hasFollowers = true; names.forEach((n) => followers.add(n)); }
-  }
-  if (!hasFollowing || !hasFollowers) {
-    if (hasUnknown) throw new Error('UNKNOWN_FORMAT');
-    throw new Error(hasHtml && !hasFollowing && !hasFollowers ? 'HTML_EXPORT' : 'NO_FILES');
-  }
-  return { following: [...following], followers: [...followers] };
+  const r = parseExport(files);
+  return { following: r.following.map((e) => e.u), followers: r.followers.map((e) => e.u) };
 }
 
 export function nonFollowers(following, followers) {
   const fr = new Set(followers);
   return following.filter((u) => !fr.has(u)).sort();
+}
+
+export function accountFromFilename(name) {
+  const m = /^instagram-(.+?)-\d{4}-\d{2}-\d{2}-/i.exec(base(name || ''));
+  return m ? m[1].toLowerCase() : null;
+}
+
+export function isZipBytes(bytes) {
+  return !!bytes && bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
 }
